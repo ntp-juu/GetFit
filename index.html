@@ -692,10 +692,7 @@
                         y: { 
                             type: 'linear', 
                             position: 'left', 
-                            grid: { color: '#f1f5f9' },
-                            // Fix scale 50-70 เฉพาะตอนแสดง Weight เดี่ยวๆ
-                            min: 50,
-                            max: 70
+                            grid: { color: '#f1f5f9' }
                         },
                         y1: { type: 'linear', display: false, position: 'right', grid: { drawOnChartArea: false } },
                         x: { grid: { display: false } }
@@ -797,17 +794,9 @@
         function updateChartData() {
             let labels = [];
             let datasets = [];
+            let weightValuesForScale = [];
             const isCombined = (currentMetric === 'combined');
             const metricsToProcess = isCombined ? ['weight', 'fat', 'muscle'] : [currentMetric];
-
-            // ปรับ Scale Y: ถ้าดูเฉพาะ Weight ให้ Fix 50-70 แต่ถ้าดูอย่างอื่นหรือ Combined ให้ปล่อย Auto
-            if (currentMetric === 'weight') {
-                metricChart.options.scales.y.min = 50;
-                metricChart.options.scales.y.max = 70;
-            } else {
-                delete metricChart.options.scales.y.min;
-                delete metricChart.options.scales.y.max;
-            }
 
             if (currentView === 'daily') {
                 const year = document.getElementById('chart-year') ? document.getElementById('chart-year').value : document.getElementById('filter-year').value;
@@ -826,7 +815,11 @@
                         const dayStr = String(i).padStart(2, '0');
                         const dateStr = `${year}-${month}-${dayStr}`;
                         const rec = records.find(r => r.date === dateStr);
-                        data.push(rec ? rec[m] : null);
+                        const val = rec ? rec[m] : null;
+                        data.push(val);
+                        if (m === 'weight' && val !== null) {
+                            weightValuesForScale.push(val);
+                        }
                     }
                     return {
                         label: cfg.label,
@@ -857,9 +850,13 @@
 
                 datasets = metricsToProcess.map(m => {
                     const cfg = metricColors[m] || { color: '#059669', bg: 'rgba(5, 150, 105, 0.1)', label: m };
+                    const data = sundayRecords.map(r => r[m]);
+                    if (m === 'weight') {
+                        weightValuesForScale = data.filter(v => v !== null && v !== undefined);
+                    }
                     return {
                         label: cfg.label,
-                        data: sundayRecords.map(r => r[m]),
+                        data: data,
                         borderColor: cfg.color,
                         backgroundColor: isCombined ? 'transparent' : cfg.bg,
                         borderWidth: 2,
@@ -891,6 +888,28 @@
                         yAxisID: (m === 'weight' || !isCombined) ? 'y' : 'y1'
                     };
                 });
+            }
+
+            // จัดการ Weight Scale ตามเงื่อนไขใหม่
+            if (currentMetric === 'weight') {
+                if (currentView === 'monthly') {
+                    // กราฟ Monthly fix ที่ 55 - 70 เสมอ
+                    metricChart.options.scales.y.min = 55;
+                    metricChart.options.scales.y.max = 70;
+                } else {
+                    // กราฟอื่นๆ (Daily, Weekly) ใช้ค่าแรกของช่วงนั้น ไม่นับทศนิยม บวกลบ 2
+                    if (weightValuesForScale.length > 0) {
+                        const firstVal = Math.floor(weightValuesForScale[0]);
+                        metricChart.options.scales.y.min = firstVal - 2;
+                        metricChart.options.scales.y.max = firstVal + 2;
+                    } else {
+                        metricChart.options.scales.y.min = 50;
+                        metricChart.options.scales.y.max = 70;
+                    }
+                }
+            } else {
+                delete metricChart.options.scales.y.min;
+                delete metricChart.options.scales.y.max;
             }
 
             metricChart.data.labels = labels;
