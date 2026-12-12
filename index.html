@@ -817,7 +817,7 @@
                         const rec = records.find(r => r.date === dateStr);
                         const val = rec ? rec[m] : null;
                         data.push(val);
-                        if (m === 'weight' && val !== null) {
+                        if (m === 'weight' && val !== null && val !== undefined) {
                             weightValuesForScale.push(val);
                         }
                     }
@@ -890,18 +890,31 @@
                 });
             }
 
-            // จัดการ Weight Scale ตามเงื่อนไขใหม่
+            // จัดการ Weight Scale ตามเงื่อนไขใหม่ (±1 จากค่าแรก และขยายออกถ้ามีค่าหลุด Scale)
             if (currentMetric === 'weight') {
                 if (currentView === 'monthly') {
                     // กราฟ Monthly fix ที่ 55 - 70 เสมอ
                     metricChart.options.scales.y.min = 55;
                     metricChart.options.scales.y.max = 70;
                 } else {
-                    // กราฟอื่นๆ (Daily, Weekly) ใช้ค่าแรกของช่วงนั้น ไม่นับทศนิยม บวกลบ 2
                     if (weightValuesForScale.length > 0) {
+                        // หาค่าแรกสุดของช่วง (เรียงตามลำดับข้อมูลที่ดึงมา)
                         const firstVal = Math.floor(weightValuesForScale[0]);
-                        metricChart.options.scales.y.min = firstVal - 2;
-                        metricChart.options.scales.y.max = firstVal + 2;
+                        let minScale = firstVal - 1;
+                        let maxScale = firstVal + 1;
+
+                        // ตรวจสอบว่ามีข้อมูลตัวไหนหลุด Scale หรือไม่ ถ้ามีให้ขยายฝั่งนั้นเพิ่มทีละ 1
+                        weightValuesForScale.forEach(val => {
+                            if (val < minScale) {
+                                minScale = Math.floor(val);
+                            }
+                            if (val > maxScale) {
+                                maxScale = Math.ceil(val);
+                            }
+                        });
+
+                        metricChart.options.scales.y.min = minScale;
+                        metricChart.options.scales.y.max = maxScale;
                     } else {
                         metricChart.options.scales.y.min = 50;
                         metricChart.options.scales.y.max = 70;
